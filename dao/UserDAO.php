@@ -28,7 +28,7 @@ class UserDAO
 
     public function getAll(): array
     {
-        $stmt = $this->conn->query("SELECT * FROM users ORDER BY id DESC");
+        $stmt = $this->conn->query("SELECT * FROM users ORDER BY id ASC");
         $users = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $users[] = $this->mapRow($row);
@@ -44,7 +44,6 @@ class UserDAO
         return $row ? $this->mapRow($row) : null;
     }
 
-    // Thêm người dùng: mật khẩu gốc được băm bằng password_hash() trước khi lưu
     public function insert(User $user, string $plainPassword): bool
     {
         $sql = "INSERT INTO users (fullname, username, email, password_hash, phone, address, role, status)
@@ -62,7 +61,6 @@ class UserDAO
         ]);
     }
 
-    // Cập nhật người dùng: chỉ đổi mật khẩu khi $newPassword có giá trị
     public function update(User $user, ?string $newPassword = null): bool
     {
         $params = [

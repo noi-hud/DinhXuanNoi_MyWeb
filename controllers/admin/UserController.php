@@ -35,7 +35,6 @@ class UserController extends Controller
         $old = $this->readForm();
         $password = $_POST["password"] ?? "";
 
-        // Thêm mới: bắt buộc nhập mật khẩu
         $error = $this->validate($old, $password, true);
 
         if ($error === "") {

@@ -9,7 +9,6 @@ require_once __DIR__ . "/../controllers/admin/UserController.php";
 $page = $_GET["page"] ?? "dashboard";
 $action = $_GET["action"] ?? "index";
 
-// page => tên Controller
 $controllers = [
     "dashboard" => "DashboardController",
     "category" => "CategoryController",
@@ -18,11 +17,10 @@ $controllers = [
     "user" => "UserController",
 ];
 
-// Chỉ cho phép gọi các action trong danh sách này
+
 $allowedActions = ["index", "create", "store", "edit", "update", "delete"];
 
 if (!isset($controllers[$page])) {
-    // Trả về mã trạng thái HTTP 404 (Not Found)
     http_response_code(404);
     echo "Trang không tồn tại.";
     exit;

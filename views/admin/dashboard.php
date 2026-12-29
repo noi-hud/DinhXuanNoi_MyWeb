@@ -8,7 +8,7 @@
 <?php endif; ?>
 
 <?php
-// Thông tin các thẻ thống kê: [nhãn, số lượng, liên kết, màu]
+
 $cards = [
     ["Danh mục", $stats["categories"], "category", "primary"],
     ["Thương hiệu", $stats["brands"], "brand", "success"],

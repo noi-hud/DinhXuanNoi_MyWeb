@@ -104,6 +104,6 @@ INSERT INTO products (category_id, brand_id, name, slug, sku, description, price
 (5,4,'Kem cheese','kem-cheese','NT020','Mô tả Kem cheese',12000,10000,120,1,1);
 
 INSERT INTO users (fullname, username, email, password_hash, phone, address, role, status) VALUES
-('Quản trị viên','admin','admin@myweb.local','$2y$10$rMWpnJmaKV8YgJPJP.iiU.dAheW68Mvboe661cr0HrgfA32jLdl8i','0900000001','TP. Hồ Chí Minh','admin',1),
-('Nhân viên bán hàng','staff','staff@myweb.local','$2y$10$cFJeuL.0F2lZdpreWGH5S.OPR/bpYfXfUwNtthcP1D7eFZTIFQWoq','0900000002','TP. Hồ Chí Minh','staff',1),
+('Quản trị viên','admin','noideptrai@myweb.local','$2y$10$rMWpnJmaKV8YgJPJP.iiU.dAheW68Mvboe661cr0HrgfA32jLdl8i','0900000001','TP. Hồ Chí Minh','admin',1),
+('Nhân viên bán hàng','staff','nhanvien@myweb.local','$2y$10$cFJeuL.0F2lZdpreWGH5S.OPR/bpYfXfUwNtthcP1D7eFZTIFQWoq','0900000002','TP. Hồ Chí Minh','staff',1),
 ('Khách hàng mẫu','customer','customer@myweb.local','$2y$10$xOE4.zUDiGAYOZP29/ISIOQOaSEbIpWoDoZXhztt7gxxZQtcIluq6','0900000003','Hà Nội','customer',1);

@@ -2,9 +2,6 @@
     <h2>Quản lý sản phẩm</h2>
 </div>
 
-<div class="alert alert-secondary">
-    Lab 06 mới hiển thị danh sách. Chức năng thêm, sửa, xóa và upload hình ảnh sẽ làm ở Lab 07.
-</div>
 
 <?php if (!empty($error)): ?>
     <div class="alert alert-danger">

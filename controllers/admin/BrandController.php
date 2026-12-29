@@ -134,7 +134,6 @@ class BrandController extends Controller
             $brandDAO = new BrandDAO();
             $mess = $brandDAO->delete($id) ? "deleted" : "delete_failed";
         } catch (PDOException $e) {
-            // Ví dụ: thương hiệu đang được sản phẩm sử dụng
             $mess = "delete_failed";
         }
 

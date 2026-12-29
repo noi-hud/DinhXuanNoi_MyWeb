@@ -1,6 +1,4 @@
 <?php
-// Thông báo kết quả thao tác, dựa vào tham số ?mess=... trên URL.
-// Không hiển thị gì khi mở danh sách lần đầu (không có tham số mess).
 $messages = [
     "created" => ["success", "Thêm mới thành công."],
     "updated" => ["success", "Cập nhật thành công."],

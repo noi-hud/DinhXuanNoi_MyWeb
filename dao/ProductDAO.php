@@ -2,7 +2,7 @@
 require_once __DIR__ . "/../config/DatabasePDO.php";
 require_once __DIR__ . "/../models/Product.php";
 
-// Lab 06: mới có getAll() và count(). CRUD đầy đủ sẽ hoàn thiện ở Lab 07.
+
 class ProductDAO
 {
     private PDO $conn;
@@ -36,12 +36,12 @@ class ProductDAO
 
     public function getAll(): array
     {
-        // JOIN để lấy tên danh mục và tên thương hiệu hiển thị trên danh sách
+
         $sql = "SELECT p.*, c.name AS category_name, b.name AS brand_name
                 FROM products p
                 JOIN categories c ON p.category_id = c.id
                 LEFT JOIN brands b ON p.brand_id = b.id
-                ORDER BY p.id DESC";
+                ORDER BY p.id ASC";
         $stmt = $this->conn->query($sql);
 
         $products = [];

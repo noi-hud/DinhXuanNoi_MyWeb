@@ -17,7 +17,7 @@ class Product
     public ?string $createdAt = null;
     public ?string $updatedAt = null;
 
-    // Tên danh mục và thương hiệu (lấy bằng JOIN, chỉ dùng để hiển thị)
+
     public ?string $categoryName = null;
     public ?string $brandName = null;
 

@@ -26,7 +26,7 @@ class CategoryController extends Controller
         $this->render("category/create", "Thêm danh mục", ["error" => "", "old" => []]);
     }
 
-    // Xử lý thêm mới (Create)
+    // Xử lý thêm mới 
     public function store(): void
     {
         if (!$this->requirePost()) {
@@ -58,18 +58,16 @@ class CategoryController extends Controller
                 }
                 $error = "Thêm danh mục không thành công.";
             } catch (PDOException $e) {
-                // Mã 23000: vi phạm ràng buộc UNIQUE (trùng slug)
                 $error = $e->getCode() === "23000"
                     ? "Slug đã tồn tại, hãy nhập slug khác."
                     : "Không thể thêm danh mục.";
             }
         }
 
-        // Có lỗi: hiển thị lại Form cùng dữ liệu đã nhập
+    
         $this->render("category/create", "Thêm danh mục", compact("error", "old"));
     }
 
-    // Hiển thị Form cập nhật
     public function edit(): void
     {
         $id = (int)($_GET["id"] ?? 0);
@@ -92,7 +90,7 @@ class CategoryController extends Controller
         $this->render("category/edit", "Cập nhật danh mục", compact("category", "error"));
     }
 
-    // Xử lý cập nhật (Update)
+
     public function update(): void
     {
         if (!$this->requirePost()) {
@@ -144,7 +142,6 @@ class CategoryController extends Controller
             $categoryDAO = new CategoryDAO();
             $mess = $categoryDAO->delete($id) ? "deleted" : "delete_failed";
         } catch (PDOException $e) {
-            // Ví dụ: danh mục đang có sản phẩm (ràng buộc khóa ngoại)
             $mess = "delete_failed";
         }
 
@@ -152,7 +149,6 @@ class CategoryController extends Controller
         exit;
     }
 
-    // Kiểm tra dữ liệu đầu vào, trả về chuỗi lỗi (rỗng nếu hợp lệ)
     private function validate(array $data): string
     {
         if ($data["name"] === "") {

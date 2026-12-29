@@ -26,7 +26,7 @@ class BrandDAO
 
     public function getAll(): array
     {
-        $stmt = $this->conn->query("SELECT * FROM brands ORDER BY id DESC");
+        $stmt = $this->conn->query("SELECT * FROM brands ORDER BY id ASC");
         $brands = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             $brands[] = $this->mapRow($row);

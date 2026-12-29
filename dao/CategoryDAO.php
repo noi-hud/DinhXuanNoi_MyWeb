@@ -2,8 +2,7 @@
 require_once __DIR__ . "/../config/DatabasePDO.php";
 require_once __DIR__ . "/../models/Category.php";
 
-// DAO chỉ thực thi SQL và ánh xạ kết quả vào Model.
-// Ngoại lệ (PDOException) được xử lý ở Controller, không xử lý ở đây.
+
 class CategoryDAO
 {
     private PDO $conn;
@@ -13,7 +12,7 @@ class CategoryDAO
         $this->conn = DatabasePDO::getConnection();
     }
 
-    // Ánh xạ 1 dòng dữ liệu thành đối tượng Category
+  
     private function mapRow(array $row): Category
     {
         $category = new Category($row["name"]);
@@ -29,7 +28,7 @@ class CategoryDAO
 
     public function getAll(): array
     {
-        $sql = "SELECT * FROM categories ORDER BY id DESC";
+        $sql = "SELECT * FROM categories ORDER BY id ASC";
         $stmt = $this->conn->query($sql);
 
         $categories = [];
@@ -79,11 +78,10 @@ class CategoryDAO
     {
         $stmt = $this->conn->prepare("DELETE FROM categories WHERE id = :id");
         $stmt->execute([":id" => $id]);
-        // execute() thành công chưa chắc có bản ghi bị xóa, nên kiểm tra rowCount()
         return $stmt->rowCount() > 0;
     }
 
-    // Đếm số danh mục (dùng cho Dashboard)
+
     public function count(): int
     {
         return (int)$this->conn->query("SELECT COUNT(*) FROM categories")->fetchColumn();
