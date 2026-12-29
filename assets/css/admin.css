@@ -1,0 +1,49 @@
+/* CSS thuần cho khu vực Admin */
+body {
+    background: #fffdf8;
+}
+
+.stat-card {
+    transition: .25s;
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .15);
+}
+
+.list-group-item.active {
+    font-weight: bold;
+}
+
+table td,
+table th {
+    vertical-align: middle;
+}
+
+/* Header trắng, logo + tên thương hiệu */
+.admin-header {
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .08);
+}
+
+.admin-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: #6b8e23;
+    text-decoration: none;
+    transition: color .2s;
+}
+
+.admin-brand:hover,
+.admin-brand:focus,
+.admin-brand:active {
+    color: #1f9d63;
+}
+
+aside.bg-light {
+    background-color: #fffdf8 !important;
+}
