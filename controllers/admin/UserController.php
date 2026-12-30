@@ -5,25 +5,48 @@ require_once __DIR__ . "/../../dao/UserDAO.php";
 class UserController extends Controller
 {
     private const ROLES = ["admin", "staff", "customer"];
+     private const PAGE_SIZE = 10;
 
+    private function uploadDir(): string
+    {
+        return PROJECT_ROOT . "/uploads/users";
+    }
     public function index(): void
     {
         $users = [];
         $error = "";
+        $totalRecords = 0;
+        $currentPage = 1;
+        $totalPages = 0;
+        $offset = 0;
+
+        $keyword = trim($_GET["keyword"] ?? "");
+        $role = $_GET["role"] ?? "";
+        $status = $_GET["status"] ?? "";
+        $sort = $_GET["sort"] ?? "id_asc";
 
         try {
             $userDAO = new UserDAO();
-            $users = $userDAO->getAll();
+             $totalRecords = $userDAO->countSearch($keyword, $role, $status);
+            [$currentPage, $totalPages, $offset] = $this->paginate($totalRecords, self::PAGE_SIZE);
+            $users = $userDAO->search($keyword, $role, $status, $sort, self::PAGE_SIZE, $offset);
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu người dùng.";
         }
 
-        $this->render("user/index", "Quản lý người dùng", compact("users", "error"));
+        $this->render("user/index", "Quản lý người dùng", compact(
+            "users", "error", "keyword", "role", "status", "sort",
+            "totalRecords", "totalPages", "currentPage", "offset"
+        ));
     }
 
     public function create(): void
     {
-        $this->render("user/create", "Thêm người dùng", ["error" => "", "old" => []]);
+        $values = [
+            "fullname" => "", "username" => "", "email" => "", "phone" => "",
+            "address" => "", "role" => "customer", "status" => "1",
+        ];
+        $this->render("user/create", "Thêm người dùng", ["error" => "", "values" => $values, "user" => null]);
     }
 
     public function store(): void
@@ -32,17 +55,20 @@ class UserController extends Controller
             return;
         }
 
-        $old = $this->readForm();
+        $values = $this->readForm();
         $password = $_POST["password"] ?? "";
+        $fileName = null;
 
-        $error = $this->validate($old, $password, true);
+        $error = $this->validate($values, $password, true);
 
         if ($error === "") {
             try {
-                $user = $this->buildUser($old);
+                $fileName = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
 
-                $userDAO = new UserDAO();
-                if ($userDAO->insert($user, $password)) {
+                $user = $this->buildUser($values);
+                $user->avatar = $fileName;
+
+                if ((new UserDAO())->insert($user, $password)) {
                     header("Location: index.php?page=user&mess=created");
                     exit;
                 }
@@ -51,10 +77,17 @@ class UserController extends Controller
                 $error = $e->getCode() === "23000"
                     ? "Tên đăng nhập hoặc Email đã tồn tại."
                     : "Không thể thêm người dùng.";
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+
+            // Thêm thất bại: xóa ảnh vừa upload
+            if ($fileName !== null) {
+                deleteImage($fileName, $this->uploadDir());
             }
         }
 
-        $this->render("user/create", "Thêm người dùng", compact("error", "old"));
+        $this->render("user/create", "Thêm người dùng", ["error" => $error, "values" => $values, "user" => null]);
     }
 
     public function edit(): void
@@ -64,8 +97,7 @@ class UserController extends Controller
         $error = "";
 
         try {
-            $userDAO = new UserDAO();
-            $user = $userDAO->getById($id);
+            $user = (new UserDAO())->getById($id);
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu người dùng.";
         }
@@ -76,7 +108,8 @@ class UserController extends Controller
             return;
         }
 
-        $this->render("user/edit", "Cập nhật người dùng", compact("user", "error"));
+        $values = $user !== null ? $this->userToValues($user) : [];
+        $this->render("user/edit", "Cập nhật người dùng", compact("user", "values", "error"));
     }
 
     public function update(): void
@@ -86,29 +119,59 @@ class UserController extends Controller
         }
 
         $id = (int)($_POST["id"] ?? 0);
-        $data = $this->readForm();
+        $userDAO = new UserDAO();
+
+        try {
+            $user = $userDAO->getById($id);
+        } catch (PDOException $e) {
+            header("Location: index.php?page=user&mess=load_failed");
+            exit;
+        }
+        if ($user === null) {
+            header("Location: index.php?page=user&mess=not_found");
+            exit;
+        }
+
+        $oldAvatar = $user->avatar;
+        $newAvatar = null;
+        $values = $this->readForm();
         $password = $_POST["password"] ?? "";
 
-        $user = $this->buildUser($data);
-        $user->id = $id;
+        $error = $this->validate($values, $password, false);
 
-        // Cập nhật: để trống mật khẩu nghĩa là giữ nguyên mật khẩu cũ
-        $error = $this->validate($data, $password, false);
+        
 
         if ($error === "") {
             try {
-                $userDAO = new UserDAO();
-                $userDAO->update($user, $password);
+                 $newAvatar = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
+
+                $updated = $this->buildUser($values);
+                $updated->id = $id;
+                $updated->avatar = $newAvatar !== null ? $newAvatar : $oldAvatar;
+
+                $userDAO->update($updated, $password);
+
+                // Chỉ xóa ảnh cũ sau khi cập nhật CSDL thành công
+                if ($newAvatar !== null) {
+                    deleteImage($oldAvatar, $this->uploadDir());
+                }
                 header("Location: index.php?page=user&mess=updated");
                 exit;
             } catch (PDOException $e) {
                 $error = $e->getCode() === "23000"
                     ? "Tên đăng nhập hoặc Email đã tồn tại."
                     : "Không thể cập nhật người dùng.";
+           } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+
+            // Cập nhật thất bại: xóa ảnh mới vừa upload, giữ nguyên ảnh cũ
+            if ($newAvatar !== null) {
+                deleteImage($newAvatar, $this->uploadDir());
             }
         }
 
-        $this->render("user/edit", "Cập nhật người dùng", compact("user", "error"));
+        $this->render("user/edit", "Cập nhật người dùng", compact("user", "values", "error"));
     }
 
     public function delete(): void
@@ -121,7 +184,14 @@ class UserController extends Controller
 
         try {
             $userDAO = new UserDAO();
-            $mess = $userDAO->delete($id) ? "deleted" : "delete_failed";
+            $user = $userDAO->getById($id);
+
+            if ($user !== null && $userDAO->delete($id)) {
+                deleteImage($user->avatar, $this->uploadDir());
+                $mess = "deleted";
+            } else {
+                $mess = "delete_failed";
+            }
         } catch (PDOException $e) {
             $mess = "delete_failed";
         }
@@ -130,7 +200,6 @@ class UserController extends Controller
         exit;
     }
 
-    // Đọc dữ liệu Form (trừ mật khẩu)
     private function readForm(): array
     {
         return [
@@ -140,7 +209,20 @@ class UserController extends Controller
             "phone" => trim($_POST["phone"] ?? ""),
             "address" => trim($_POST["address"] ?? ""),
             "role" => $_POST["role"] ?? "customer",
-            "status" => (int)($_POST["status"] ?? 1),
+            "status" => trim($_POST["status"] ?? "1"),
+        ];
+    }
+
+    private function userToValues(User $u): array
+    {
+        return [
+            "fullname" => $u->fullname,
+            "username" => $u->username,
+            "email" => $u->email,
+            "phone" => $u->phone ?? "",
+            "address" => $u->address ?? "",
+            "role" => $u->role,
+            "status" => (string)$u->status,
         ];
     }
 
@@ -151,11 +233,10 @@ class UserController extends Controller
         $user->phone = $data["phone"] !== "" ? $data["phone"] : null;
         $user->address = $data["address"] !== "" ? $data["address"] : null;
         $user->role = $data["role"];
-        $user->status = $data["status"];
+        $user->status = (int)$data["status"];
         return $user;
     }
 
-    // Kiểm tra dữ liệu đầu vào, trả về chuỗi lỗi (rỗng nếu hợp lệ)
     private function validate(array $data, string $password, bool $passwordRequired): string
     {
         if ($data["fullname"] === "" || mb_strlen($data["fullname"]) > 100) {
@@ -182,7 +263,7 @@ class UserController extends Controller
         if (!in_array($data["role"], self::ROLES, true)) {
             return "Vai trò không hợp lệ.";
         }
-        if (!in_array($data["status"], [0, 1], true)) {
+        if (!in_array($data["status"], ["0", "1"], true)) {
             return "Trạng thái không hợp lệ.";
         }
         return "";

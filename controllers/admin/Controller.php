@@ -1,9 +1,9 @@
 <?php
+ require_once __DIR__ . "/../../helpers/upload.php";
+ require_once __DIR__ . "/../../helpers/pagination.php";
 class Controller
 {
     /**
-     * Nạp View vào Layout chính.
-     *
      * @param string $view  Đường dẫn View, tính từ views/admin/ (ví dụ "category/index")
      * @param string $title Tiêu đề trang (biến $title trong layout)
      * @param array  $data  Dữ liệu truyền cho View (ví dụ ["categories" => $categories])
@@ -27,5 +27,17 @@ class Controller
             return false;
         }
         return true;
+    }
+
+
+ protected function paginate(int $totalRecords, int $pageSize): array
+    {
+        $currentPage = max(1, (int)($_GET["p"] ?? 1));
+        $totalPages = (int)ceil($totalRecords / $pageSize);
+
+        $currentPage = min($currentPage, max(1, $totalPages));
+        $offset = ($currentPage - 1) * $pageSize;
+
+        return [$currentPage, $totalPages, $offset];
     }
 }

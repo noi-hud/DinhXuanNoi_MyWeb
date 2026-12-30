@@ -4,55 +4,61 @@ require_once __DIR__ . "/../../dao/CategoryDAO.php";
 
 class CategoryController extends Controller
 {
-    // Hiển thị danh sách (Read)
+     private const PAGE_SIZE = 10;
+    private function uploadDir(): string
+    {
+        return PROJECT_ROOT . "/uploads/categories";
+    }
     public function index(): void
     {
         $categories = [];
         $error = "";
+        $totalRecords = 0;
+        $currentPage = 1;
+        $totalPages = 0;
+        $offset = 0;
 
+        $keyword = trim($_GET["keyword"] ?? "");
+        $status = $_GET["status"] ?? "";
+        $sort = $_GET["sort"] ?? "id_asc";
         try {
             $categoryDAO = new CategoryDAO();
-            $categories = $categoryDAO->getAll();
+            $totalRecords = $categoryDAO->countSearch($keyword, $status);
+            [$currentPage, $totalPages, $offset] = $this->paginate($totalRecords, self::PAGE_SIZE);
+            $categories = $categoryDAO->search($keyword, $status, $sort, self::PAGE_SIZE, $offset);
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu danh mục.";
         }
 
-        $this->render("category/index", "Quản lý danh mục", compact("categories", "error"));
+         $this->render("category/index", "Quản lý danh mục", compact(
+            "categories", "error", "keyword", "status", "sort",
+            "totalRecords", "totalPages", "currentPage", "offset"
+        ));
     }
 
-    // Hiển thị Form thêm mới
     public function create(): void
     {
-        $this->render("category/create", "Thêm danh mục", ["error" => "", "old" => []]);
+        $values = ["name" => "", "slug" => "", "description" => "", "status" => "1"];
+        $this->render("category/create", "Thêm danh mục", ["error" => "", "values" => $values, "category" => null]);
     }
 
-    // Xử lý thêm mới 
     public function store(): void
     {
         if (!$this->requirePost()) {
             return;
         }
 
-        // Tiếp nhận dữ liệu từ Form
-        $old = [
-            "name" => trim($_POST["name"] ?? ""),
-            "slug" => trim($_POST["slug"] ?? ""),
-            "description" => trim($_POST["description"] ?? ""),
-            "status" => (int)($_POST["status"] ?? 1),
-        ];
-
-        // Kiểm tra dữ liệu đầu vào
-        $error = $this->validate($old);
+        $values = $this->readForm();
+        $error = $this->validate($values);
+        $fileName = null;
 
         if ($error === "") {
             try {
-                $category = new Category($old["name"]);
-                $category->slug = $old["slug"] !== "" ? $old["slug"] : null;
-                $category->description = $old["description"];
-                $category->status = $old["status"];
+                $fileName = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
+                $category = $this->buildCategory($values);
+                $category->image = $fileName;
 
-                $categoryDAO = new CategoryDAO();
-                if ($categoryDAO->insert($category)) {
+                if ((new CategoryDAO())->insert($category)) {
                     header("Location: index.php?page=category&mess=created");
                     exit;
                 }
@@ -61,11 +67,16 @@ class CategoryController extends Controller
                 $error = $e->getCode() === "23000"
                     ? "Slug đã tồn tại, hãy nhập slug khác."
                     : "Không thể thêm danh mục.";
+         } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+
+            if ($fileName !== null) {
+                deleteImage($fileName, $this->uploadDir());
             }
         }
 
-    
-        $this->render("category/create", "Thêm danh mục", compact("error", "old"));
+        $this->render("category/create", "Thêm danh mục", ["error" => $error, "values" => $values, "category" => null]);   
     }
 
     public function edit(): void
@@ -75,8 +86,7 @@ class CategoryController extends Controller
         $error = "";
 
         try {
-            $categoryDAO = new CategoryDAO();
-            $category = $categoryDAO->getById($id);
+            $category = (new CategoryDAO())->getById($id);
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu danh mục.";
         }
@@ -86,8 +96,9 @@ class CategoryController extends Controller
             echo "Danh mục không tồn tại.";
             return;
         }
-
-        $this->render("category/edit", "Cập nhật danh mục", compact("category", "error"));
+        $values = $category !== null ? $this->categoryToValues($category) : [];
+        $this->render("category/edit", "Cập nhật danh mục", compact("category", "values", "error"));
+        
     }
 
 
@@ -98,38 +109,55 @@ class CategoryController extends Controller
         }
 
         $id = (int)($_POST["id"] ?? 0);
-        $data = [
-            "name" => trim($_POST["name"] ?? ""),
-            "slug" => trim($_POST["slug"] ?? ""),
-            "description" => trim($_POST["description"] ?? ""),
-            "status" => (int)($_POST["status"] ?? 1),
-        ];
+        $categoryDAO = new CategoryDAO();
 
-        $category = new Category($data["name"]);
-        $category->id = $id;
-        $category->slug = $data["slug"] !== "" ? $data["slug"] : null;
-        $category->description = $data["description"];
-        $category->status = $data["status"];
+        try {
+            $category = $categoryDAO->getById($id);
+        } catch (PDOException $e) {
+            header("Location: index.php?page=category&mess=load_failed");
+            exit;
+        }
+        if ($category === null) {
+            header("Location: index.php?page=category&mess=not_found");
+            exit;
+        }
 
-        $error = $this->validate($data);
+        $oldImage = $category->image;
+        $newImage = null;
+        $values = $this->readForm();
+        $error = $this->validate($values);
 
         if ($error === "") {
             try {
-                $categoryDAO = new CategoryDAO();
-                $categoryDAO->update($category);
-                header("Location: index.php?page=category&mess=updated");
-                exit;
+                $newImage = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
+
+                $updated = $this->buildCategory($values);
+                $updated->id = $id;
+                $updated->image = $newImage !== null ? $newImage : $oldImage;
+
+                if ($categoryDAO->update($updated)) {
+                    if ($newImage !== null) {
+                        deleteImage($oldImage, $this->uploadDir());
+                    }
+                    header("Location: index.php?page=category&mess=updated");
+                    exit;
+                }
+                $error = "Cập nhật danh mục không thành công.";
             } catch (PDOException $e) {
                 $error = $e->getCode() === "23000"
                     ? "Slug đã tồn tại, hãy nhập slug khác."
                     : "Không thể cập nhật danh mục.";
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+            if ($newImage !== null) {
+                deleteImage($newImage, $this->uploadDir());
             }
         }
 
-        $this->render("category/edit", "Cập nhật danh mục", compact("category", "error"));
+        $this->render("category/edit", "Cập nhật danh mục", compact("category", "values", "error"));
     }
 
-    // Xử lý xóa (Delete)
     public function delete(): void
     {
         if (!$this->requirePost()) {
@@ -140,7 +168,14 @@ class CategoryController extends Controller
 
         try {
             $categoryDAO = new CategoryDAO();
-            $mess = $categoryDAO->delete($id) ? "deleted" : "delete_failed";
+            $category = $categoryDAO->getById($id);
+
+            if ($category !== null && $categoryDAO->delete($id)) {
+                deleteImage($category->image, $this->uploadDir());
+                $mess = "deleted";
+            } else {
+                $mess = "delete_failed";
+            }
         } catch (PDOException $e) {
             $mess = "delete_failed";
         }
@@ -148,7 +183,35 @@ class CategoryController extends Controller
         header("Location: index.php?page=category&mess=$mess");
         exit;
     }
+    
+    private function readForm(): array
+    {
+        return [
+            "name" => trim($_POST["name"] ?? ""),
+            "slug" => trim($_POST["slug"] ?? ""),
+            "description" => trim($_POST["description"] ?? ""),
+            "status" => trim($_POST["status"] ?? "1"),
+        ];
+    }
 
+    private function categoryToValues(Category $c): array
+    {
+        return [
+            "name" => $c->name,
+            "slug" => $c->slug ?? "",
+            "description" => $c->description ?? "",
+            "status" => (string)$c->status,
+        ];
+    }
+
+    private function buildCategory(array $v): Category
+    {
+        $category = new Category($v["name"]);
+        $category->slug = $v["slug"] !== "" ? $v["slug"] : null;
+        $category->description = $v["description"];
+        $category->status = (int)$v["status"];
+        return $category;
+    }
     private function validate(array $data): string
     {
         if ($data["name"] === "") {
@@ -160,7 +223,7 @@ class CategoryController extends Controller
         if ($data["slug"] !== "" && !preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $data["slug"])) {
             return "Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang (ví dụ: dien-thoai).";
         }
-        if (!in_array($data["status"], [0, 1], true)) {
+        if (!in_array($data["status"], ["0", "1"], true)) {
             return "Trạng thái không hợp lệ.";
         }
         return "";

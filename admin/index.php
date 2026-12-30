@@ -1,5 +1,5 @@
 <?php
-// Điểm tiếp nhận mọi yêu cầu của khu vực Admin (Front Controller)
+require_once __DIR__ . "/../config/config.php";
 require_once __DIR__ . "/../controllers/admin/DashboardController.php";
 require_once __DIR__ . "/../controllers/admin/CategoryController.php";
 require_once __DIR__ . "/../controllers/admin/BrandController.php";

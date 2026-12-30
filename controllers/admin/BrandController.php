@@ -4,50 +4,58 @@ require_once __DIR__ . "/../../dao/BrandDAO.php";
 
 class BrandController extends Controller
 {
+    private const PAGE_SIZE = 10;
+    private function uploadDir(): string
+    {
+        return PROJECT_ROOT . "/uploads/brands";
+    }
+
     public function index(): void
     {
         $brands = [];
         $error = "";
-
+        $totalRecords = 0;
+        $currentPage = 1;
+        $totalPages = 0;
+        $offset = 0;
+        $keyword = trim($_GET["keyword"] ?? "");
+        $status = $_GET["status"] ?? "";
+        $sort = $_GET["sort"] ?? "id_asc";
         try {
             $brandDAO = new BrandDAO();
-            $brands = $brandDAO->getAll();
+            $totalRecords = $brandDAO->countSearch($keyword, $status);
+            [$currentPage, $totalPages, $offset] = $this->paginate($totalRecords, self::PAGE_SIZE);
+            $brands = $brandDAO->search($keyword, $status, $sort, self::PAGE_SIZE, $offset);
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu thương hiệu.";
         }
-
-        $this->render("brand/index", "Quản lý thương hiệu", compact("brands", "error"));
-    }
+            $this->render("brand/index", "Quản lý thương hiệu", compact(
+            "brands", "error", "keyword", "status", "sort",
+            "totalRecords", "totalPages", "currentPage", "offset"
+       ));
+     }
 
     public function create(): void
     {
-        $this->render("brand/create", "Thêm thương hiệu", ["error" => "", "old" => []]);
+        $values = ["name" => "", "slug" => "", "description" => "", "status" => "1"];
+        $this->render("brand/create", "Thêm thương hiệu", ["error" => "", "values" => $values, "brand" => null]);
     }
-
     public function store(): void
     {
         if (!$this->requirePost()) {
             return;
         }
 
-        $old = [
-            "name" => trim($_POST["name"] ?? ""),
-            "slug" => trim($_POST["slug"] ?? ""),
-            "description" => trim($_POST["description"] ?? ""),
-            "status" => (int)($_POST["status"] ?? 1),
-        ];
-
-        $error = $this->validate($old);
-
+         $values = $this->readForm();
+         $error = $this->validate($values);
+         $fileName = null;
         if ($error === "") {
             try {
-                $brand = new Brand($old["name"]);
-                $brand->slug = $old["slug"] !== "" ? $old["slug"] : null;
-                $brand->description = $old["description"];
-                $brand->status = $old["status"];
+                 $fileName = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
+                 $brand = $this->buildBrand($values);
+                 $brand->image = $fileName;
 
-                $brandDAO = new BrandDAO();
-                if ($brandDAO->insert($brand)) {
+                 if ((new BrandDAO())->insert($brand)) {
                     header("Location: index.php?page=brand&mess=created");
                     exit;
                 }
@@ -55,11 +63,17 @@ class BrandController extends Controller
             } catch (PDOException $e) {
                 $error = $e->getCode() === "23000"
                     ? "Slug đã tồn tại, hãy nhập slug khác."
-                    : "Không thể thêm thương hiệu.";
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+
+
+            if ($fileName !== null) {
+                deleteImage($fileName, $this->uploadDir());
             }
         }
 
-        $this->render("brand/create", "Thêm thương hiệu", compact("error", "old"));
+        $this->render("brand/create", "Thêm thương hiệu", ["error" => $error, "values" => $values, "brand" => null]);
     }
 
     public function edit(): void
@@ -69,8 +83,7 @@ class BrandController extends Controller
         $error = "";
 
         try {
-            $brandDAO = new BrandDAO();
-            $brand = $brandDAO->getById($id);
+            $brand = (new BrandDAO())->getById($id); 
         } catch (PDOException $e) {
             $error = "Không thể tải dữ liệu thương hiệu.";
         }
@@ -81,7 +94,8 @@ class BrandController extends Controller
             return;
         }
 
-        $this->render("brand/edit", "Cập nhật thương hiệu", compact("brand", "error"));
+        $values = $brand !== null ? $this->brandToValues($brand) : [];
+        $this->render("brand/edit", "Cập nhật thương hiệu", compact("brand", "values", "error"));
     }
 
     public function update(): void
@@ -91,35 +105,54 @@ class BrandController extends Controller
         }
 
         $id = (int)($_POST["id"] ?? 0);
-        $data = [
-            "name" => trim($_POST["name"] ?? ""),
-            "slug" => trim($_POST["slug"] ?? ""),
-            "description" => trim($_POST["description"] ?? ""),
-            "status" => (int)($_POST["status"] ?? 1),
-        ];
+        $brandDAO = new BrandDAO();
+        try {
+            $brand = $brandDAO->getById($id);
+        } catch (PDOException $e) {
+            header("Location: index.php?page=brand&mess=load_failed");
+            exit;
+        }
+        if ($brand === null) {
+            header("Location: index.php?page=brand&mess=not_found");
+            exit;
+        }
 
-        $brand = new Brand($data["name"]);
-        $brand->id = $id;
-        $brand->slug = $data["slug"] !== "" ? $data["slug"] : null;
-        $brand->description = $data["description"];
-        $brand->status = $data["status"];
-
-        $error = $this->validate($data);
+        $oldImage = $brand->image;
+        $newImage = null;
+        $values = $this->readForm();
+        $error = $this->validate($values);
 
         if ($error === "") {
             try {
-                $brandDAO = new BrandDAO();
-                $brandDAO->update($brand);
-                header("Location: index.php?page=brand&mess=updated");
-                exit;
+                $newImage = uploadImage($_FILES["image"] ?? [], $this->uploadDir());
+
+                $updated = $this->buildBrand($values);
+                $updated->id = $id;
+                $updated->image = $newImage !== null ? $newImage : $oldImage;
+
+                if ($brandDAO->update($updated)) {
+                    if ($newImage !== null) {
+                        deleteImage($oldImage, $this->uploadDir());
+                    }
+                    header("Location: index.php?page=brand&mess=updated");
+                    exit;
+                }
+                $error = "Cập nhật thương hiệu không thành công.";  
             } catch (PDOException $e) {
                 $error = $e->getCode() === "23000"
                     ? "Slug đã tồn tại, hãy nhập slug khác."
                     : "Không thể cập nhật thương hiệu.";
             }
+
+         catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+            if ($newImage !== null) {
+                deleteImage($newImage, $this->uploadDir());
+            }
         }
 
-        $this->render("brand/edit", "Cập nhật thương hiệu", compact("brand", "error"));
+        $this->render("brand/edit", "Cập nhật thương hiệu", compact("brand", "values", "error"));
     }
 
     public function delete(): void
@@ -132,7 +165,13 @@ class BrandController extends Controller
 
         try {
             $brandDAO = new BrandDAO();
-            $mess = $brandDAO->delete($id) ? "deleted" : "delete_failed";
+            $brand = $brandDAO->getById($id);
+            if ($brand !== null && $brandDAO->delete($id)) {
+                deleteImage($brand->image, $this->uploadDir());
+                $mess = "deleted";
+            } else {
+                $mess = "delete_failed";
+            }
         } catch (PDOException $e) {
             $mess = "delete_failed";
         }
@@ -140,7 +179,34 @@ class BrandController extends Controller
         header("Location: index.php?page=brand&mess=$mess");
         exit;
     }
+    private function readForm(): array
+    {
+        return [
+           "name" => trim($_POST["name"] ?? ""),
+            "slug" => trim($_POST["slug"] ?? ""),
+            "description" => trim($_POST["description"] ?? ""),
+            "status" => trim($_POST["status"] ?? "1"),
+        ];
+    }
 
+    private function brandToValues(Brand $c): array
+    {
+        return [
+            "name" => $c->name,
+            "slug" => $c->slug ?? "",
+            "description" => $c->description ?? "",
+            "status" => (string)$c->status,
+        ];
+    }
+
+    private function buildBrand(array $v): Brand
+    {
+        $brand = new Brand($v["name"]);
+        $brand->slug = $v["slug"] !== "" ? $v["slug"] : null;
+        $brand->description = $v["description"];
+        $brand->status = (int)$v["status"];
+        return $brand;
+    }
     private function validate(array $data): string
     {
         if ($data["name"] === "") {
@@ -152,7 +218,7 @@ class BrandController extends Controller
         if ($data["slug"] !== "" && !preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $data["slug"])) {
             return "Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang (ví dụ: dell).";
         }
-        if (!in_array($data["status"], [0, 1], true)) {
+        if (!in_array($data["status"], ["0", "1"], true)) {
             return "Trạng thái không hợp lệ.";
         }
         return "";
